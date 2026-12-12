@@ -1,1 +1,126 @@
 
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WhistleFind</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07101e;color:#f4f8ff;font:17px -apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:440px;margin:auto;padding:28px 22px;text-align:center}
+h1{font-size:38px;letter-spacing:-2px;margin:25px 0 4px}
+em{color:#20d5ff;font-style:normal}
+small,p{color:#aabbd0;line-height:1.5}
+button{font:inherit;color:white;background:#14263e;border:1px solid #38536e;border-radius:16px;padding:14px;cursor:pointer}
+#mic{width:170px;height:170px;border-radius:50%;border:3px solid #20d5ff;background:#102b48;box-shadow:0 0 36px #008cff66;font-size:60px;margin:22px auto}
+#mic.active{animation:pulse 1s infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 65px #20d5ff}}
+nav{display:flex;gap:8px;justify-content:center;margin-top:24px}
+nav button{flex:1}
+#panel{background:#101d30;border-radius:20px;padding:18px;margin-top:20px}
+#wave{width:100%;height:70px}
+a{color:#20d5ff}
+.tag{font-size:12px;color:#9db6d0;letter-spacing:2px}
+button:focus-visible{outline:3px solid white}
+</style>
+<main>
+<div class="tag">INTERACTIVE PROTOTYPE · V0.1</div>
+<h1>Whistle<em>Find</em></h1>
+<p>Whistle it. Find it. Play it.</p>
+<section id="home">
+<canvas id="wave" width="360" height="70"></canvas>
+<button id="mic" aria-label="Start or stop recording">🎙</button>
+<h2 id="status">Tap to whistle or hum</h2>
+<p id="hint">Record up to 15 seconds. Audio stays on this device.</p>
+<button id="demo">Preview sample results</button>
+</section>
+<section id="panel" hidden></section>
+<nav>
+<button id="homeBtn">Identify</button>
+<button id="historyBtn">History</button>
+</nav>
+<p><small>Prototype only. Live song matching is not connected. Microphone access requires a supported secure browser context.</small></p>
+</main>
+<script>
+const $=x=>document.getElementById(x);
+let stream,rec,timer,ctx,analyser,raf,active=false,starting=false,history=[];
+const c=$('wave').getContext('2d');
+function wave(){
+c.clearRect(0,0,360,70);
+let a=new Uint8Array(128);
+if(analyser)analyser.getByteFrequencyData(a);
+for(let i=0;i<48;i++){
+let h=analyser?Math.max(3,a[i]/4):5+18*Math.abs(Math.sin(i*.48));
+c.fillStyle=i<25?'#20d5ff':'#805aff';
+c.fillRect(i*7.5,35-h/2,3,h);
+}
+if(active)raf=requestAnimationFrame(wave);
+}
+wave();
+function show(html){
+$('home').hidden=true;
+$('panel').hidden=false;
+$('panel').innerHTML=html;
+}
+function home(){
+$('home').hidden=false;
+$('panel').hidden=true;
+}
+function stop(){
+if(!active)return;
+active=false;
+clearInterval(timer);
+cancelAnimationFrame(raf);
+$('mic').classList.remove('active');
+if(rec&&rec.state!=='inactive')rec.stop();
+if(stream)stream.getTracks().forEach(t=>t.stop());
+if(ctx)ctx.close();
+analyser=null;
+wave();
+$('status').textContent='Recording finished';
+$('hint').textContent='Song recognition is not connected yet. You can record again or preview a sample result.';
+}
+$('mic').onclick=async()=>{
+if(active){stop();return}
+if(starting)return;
+starting=true;
+try{
+if(!navigator.mediaDevices?.getUserMedia)throw Error();
+stream=await navigator.mediaDevices.getUserMedia({audio:true});
+ctx=new (window.AudioContext||window.webkitAudioContext)();
+analyser=ctx.createAnalyser();
+analyser.fftSize=256;
+ctx.createMediaStreamSource(stream).connect(analyser);
+rec=new MediaRecorder(stream);
+rec.start();
+active=true;
+$('mic').classList.add('active');
+let n=0;
+$('status').textContent='Listening… 0 / 15';
+$('hint').textContent='Whistle a recognizable melody. Tap again to stop.';
+wave();
+timer=setInterval(()=>{
+n++;
+$('status').textContent='Listening… '+n+' / 15';
+if(n>=15)stop();
+},1000);
+}catch(e){
+if(stream)stream.getTracks().forEach(t=>t.stop());
+if(ctx)ctx.close();
+analyser=null;
+$('status').textContent='Microphone unavailable';
+$('hint').textContent='Try opening on an HTTPS website and allowing microphone access.';
+}finally{starting=false}
+};
+$('demo').onclick=()=>{
+stop();
+history.push('Blinding Lights — The Weeknd (sample)');
+show('<div class="tag">SIMULATED RESULT</div><h2>Blinding Lights</h2><p>The Weeknd</p><p>This is a sample, not a match to your recording.</p><p><a href="https://www.youtube.com/results?search_query=The+Weeknd+Blinding+Lights">Find on YouTube</a></p><button onclick="home()">Try another song</button>');
+};
+$('homeBtn').onclick=home;
+$('historyBtn').onclick=()=>{
+stop();
+show('<h2>Search history</h2><p>'+(history.length?history.join('<br>'):'No searches yet.')+'</p><small>Sample history resets when the page closes.</small>');
+};
+</script>
+</html>
